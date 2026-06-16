@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IBKR Margin Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg:        #0d0f14;
+    --bg2:       #13161e;
+    --bg3:       #1a1e28;
+    --border:    #252a38;
+    --text:      #e2e4ec;
+    --muted:     #6b7280;
+    --accent:    #4f8ef7;
+    --ok:        #22c55e;
+    --warn:      #f59e0b;
+    --danger:    #ef4444;
+    --purple:    #a78bfa;
+    --teal:      #2dd4bf;
+    --mono:      'JetBrains Mono', 'Fira Code', monospace;
+    --sans:      'Inter', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px; border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark {
+    width: 30px; height: 30px;
+    background: var(--accent); border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff; letter-spacing: -.5px;
+  }
+  .logo-text { font-size: 16px; font-weight: 600; letter-spacing: -.2px; }
+  .logo-sub  { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ok); box-shadow: 0 0 6px var(--ok);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .timestamp {
+    font-size: 12px; color: var(--muted); font-family: var(--mono);
+  }
+  .account-pill {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 20px; padding: 4px 12px;
+    font-size: 12px; font-family: var(--mono); color: var(--accent);
+  }
+
+  /* LAYOUT */
+  .main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+
+  /* KPIs */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .kpi-label {
+    font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 22px; font-weight: 700; font-family: var(--mono);
+    letter-spacing: -.5px;
+  }
+  .kpi-delta { font-size: 11px; margin-top: 4px; color: var(--muted); }
+  .kpi-bar-wrap {
+    height: 3px; background: var(--border); border-radius: 2px;
+    margin-top: 10px;
+  }
+  .kpi-bar { height: 100%; border-radius: 2px; transition: width .4s; }
+
+  /* GAUGE ROW */
+  .gauge-row {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .gauge-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .gauge-label {
+    font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px;
+  }
+  .gauge-wrap { position: relative; width: 200px; height: 110px; }
+  .gauge-value {
+    position: absolute; bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    font-size: 30px; font-weight: 700; font-family: var(--mono);
+    letter-spacing: -1px;
+  }
+  .gauge-sub { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .gauge-zones {
+    display: flex; gap: 8px; margin-top: 12px; width: 100%;
+  }
+  .zone {
+    flex: 1; padding: 6px 6px; border-radius: 6px; text-align: center;
+    font-size: 10px; font-weight: 600;
+  }
+  .zone.safe   { background: rgba(34,197,94,.12);  color: var(--ok); }
+  .zone.mod    { background: rgba(245,158,11,.12); color: var(--warn); }
+  .zone.alert  { background: rgba(239,68,68,.12);  color: var(--danger); }
+  .zone.active { outline: 1px solid currentColor; }
+
+  /* SUMMARY CARD */
+  .summary-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+  }
+  .summary-title {
+    font-size: 13px; font-weight: 600; margin-bottom: 14px;
+  }
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .summary-item .lbl {
+    font-size: 11px; color: var(--muted); margin-bottom: 4px;
+  }
+  .summary-item .val {
+    font-size: 16px; font-family: var(--mono); font-weight: 600;
+  }
+  .pos { color: var(--ok); }
+  .neg { color: var(--danger); }
+
+  /* TABS */
+  .tabs-wrap {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .tabs-nav {
+    display: flex; border-bottom: 1px solid var(--border);
+    background: var(--bg3);
+  }
+  .tab-btn {
+    flex: 1; padding: 14px 18px; background: none; border: none;
+    color: var(--muted); font-size: 13px; font-weight: 500;
+    cursor: pointer; font-family: var(--sans);
+    border-bottom: 2px solid transparent;
+    transition: all .2s;
+  }
+  .tab-btn:hover { color: var(--text); background: rgba(255,255,255,.02); }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--bg2);
+  }
+  .tab-content { display: none; padding: 0; }
+  .tab-content.active { display: block; }
+
+  /* TABLE GENERAL */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; padding: 11px 18px;
+    font-size: 10px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .06em;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    background: var(--bg3);
+    cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--text); }
+  th.sortable::after {
+    content: ' \2195'; color: var(--border); font-size: 9px;
+  }
+  th.sorted-asc::after  { content: ' \2191'; color: var(--accent); }
+  th.sorted-desc::after { content: ' \2193'; color: var(--accent); }
+  td {
+    padding: 11px 18px; border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .num { font-family: var(--mono); font-size: 12px; }
+  .ticker { font-weight: 600; font-family: var(--mono); }
+  .desc-sm { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* TAGS */
+  .tag {
+    display: inline-block; font-size: 10px;
+    padding: 2px 8px; border-radius: 4px; font-weight: 600;
+    white-space: nowrap;
+  }
+  .tag-pmcc      { background: rgba(167,139,250,.15); color: var(--purple); }
+  .tag-collar    { background: rgba(45,212,191,.15);  color: var(--teal); }
+  .tag-covered   { background: rgba(34,197,94,.15);   color: var(--ok); }
+  .tag-risk      { background: rgba(245,158,11,.15);  color: var(--warn); }
+  .tag-stock     { background: rgba(79,142,247,.15); color: var(--accent); }
+  .tag-spread    { background: rgba(245,158,11,.10);  color: var(--warn); }
+  .tag-complex   { background: rgba(107,114,128,.2);  color: var(--muted); }
+  .tag-stk       { background: rgba(79,142,247,.12); color: var(--accent); }
+  .tag-opt-c     { background: rgba(34,197,94,.12);  color: var(--ok); }
+  .tag-opt-p     { background: rgba(239,68,68,.12);  color: var(--danger); }
+
+  /* STRUCTURE CARD */
+  .struct-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 12px;
+    padding: 16px;
+  }
+  .struct-card {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
+    transition: border-color .2s;
+  }
+  .struct-card:hover { border-color: var(--accent); }
+  .struct-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .struct-ticker { font-size: 16px; font-weight: 700; font-family: var(--mono); }
+  .struct-stats {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px; margin-top: 12px;
+    padding-top: 10px; border-top: 1px solid var(--border);
+  }
+  .struct-stat .lbl {
+    font-size: 9px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .05em;
+  }
+  .struct-stat .val {
+    font-size: 13px; font-family: var(--mono); font-weight: 600;
+    margin-top: 2px;
+  }
+  .pata-row {
+    display: grid;
+    grid-template-columns: 50px 1fr 75px 80px;
+    gap: 8px; padding: 5px 0;
+    font-size: 11px; font-family: var(--mono);
+    border-top: 0.5px dashed var(--border);
+    align-items: center;
+  }
+  .pata-row:first-of-type { border-top: none; }
+  .pata-row .pos-qty {
+    color: var(--text); font-weight: 600;
+  }
+
+  /* LOADING/ERROR */
+  .loading {
+    display: flex; justify-content: center; align-items: center;
+    min-height: 200px; color: var(--muted); font-size: 13px;
+  }
+  .error-box {
+    background: rgba(239,68,68,.1); border: 1px solid var(--danger);
+    border-radius: 12px; padding: 20px;
+    color: var(--danger); font-size: 13px; line-height: 1.7;
+  }
+
+  @media (max-width: 1000px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .gauge-row { grid-template-columns: 1fr; }
+    .summary-grid { grid-template-columns: repeat(2, 1fr); }
+    .struct-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">IB</div>
+    <div>
+      <div class="logo-text">Margin Dashboard</div>
+      <div class="logo-sub">Monitor de cartera en tiempo real</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot"></div>
+    <span class="timestamp" id="ts">Cargando...</span>
+    <span class="account-pill" id="acct-id">—</span>
+  </div>
+</header>
+
+<div class="main" id="main-content">
+  <div class="loading">Cargando datos de la cartera...</div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════════
+// CARGA DEL JSON
+// ════════════════════════════════════════════════════════════════════
+async function cargarDatos() {
+  try {
+    const resp = await fetch('datos_cartera.json?t=' + Date.now());
+    if (!resp.ok) throw new Error('No se pudo cargar datos_cartera.json');
+    return await resp.json();
+  } catch (e) {
+    document.getElementById('main-content').innerHTML = `
+      <div class="error-box">
+        <strong>Error al cargar los datos</strong><br><br>
+        ${e.message}<br><br>
+        Asegúrate de:<br>
+        • Haber ejecutado <code>generar_json_cartera.py</code> primero<br>
+        • Que existe el archivo <code>datos_cartera.json</code> en la carpeta del proyecto<br>
+        • Que el servidor Python está corriendo
+      </div>`;
+    return null;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// HELPERS DE FORMATO
+// ════════════════════════════════════════════════════════════════════
+function fmt(n, d=2) {
+  return n.toLocaleString('es-ES', {minimumFractionDigits: d, maximumFractionDigits: d});
+}
+
+function fmtExpiry(yyyymmdd) {
+  if (!yyyymmdd || yyyymmdd.length !== 8) return yyyymmdd || '—';
+  return `${yyyymmdd.slice(0,4)}-${yyyymmdd.slice(4,6)}-${yyyymmdd.slice(6,8)}`;
+}
+
+function tagEstructura(tipo) {
+  if (tipo === 'PMCC')                return 'tag-pmcc';
+  if (tipo === 'Collar')              return 'tag-collar';
+  if (tipo === 'Covered Call')        return 'tag-covered';
+  if (tipo.includes('Risk Reversal')) return 'tag-risk';
+  if (tipo.includes('Acciones'))      return 'tag-stock';
+  if (tipo.includes('Spread'))        return 'tag-spread';
+  return 'tag-complex';
+}
+
+// ════════════════════════════════════════════════════════════════════
+// KPIs Y GAUGE (ya funcionando)
+// ════════════════════════════════════════════════════════════════════
+function renderKPIs(data) {
+  const c = data.cuenta;
+  const ratio = c.ratio_uso_margen * 100;
+  const ratioColor = ratio < 35 ? 'var(--ok)' : ratio < 50 ? 'var(--ok)' :
+                     ratio < 65 ? 'var(--warn)' : 'var(--danger)';
+
+  return `
+  <div class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">Net Liquidation Value</div>
+      <div class="kpi-val" style="color:var(--accent)">€${fmt(c.NetLiquidation)}</div>
+      <div class="kpi-delta">Total cuenta · ${c.currency}</div>
+      <div class="kpi-bar-wrap"><div class="kpi-bar" style="width:100%;background:var(--accent)"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">LA Initial Margin</div>
+      <div class="kpi-val" style="color:${ratioColor}">€${fmt(c.LookAheadInitMarginReq)}</div>
+      <div class="kpi-delta" style="color:${ratioColor}">${ratio.toFixed(1)}% del NLV</div>
+      <div class="kpi-bar-wrap"><div class="kpi-bar" style="width:${Math.min(ratio,100)}%;background:${ratioColor}"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Cushion oficial IBKR</div>
+      <div class="kpi-val" style="color:${c.Cushion > 0.3 ? 'var(--ok)' : c.Cushion > 0.15 ? 'var(--warn)' : 'var(--danger)'}">${(c.Cushion*100).toFixed(1)}%</div>
+      <div class="kpi-delta">Alerta automática si < 10%</div>
+      <div class="kpi-bar-wrap"><div class="kpi-bar" style="width:${Math.min(c.Cushion*200,100)}%;background:${c.Cushion > 0.3 ? 'var(--ok)' : 'var(--warn)'}"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Excess Liquidity</div>
+      <div class="kpi-val" style="color:var(--ok)">€${fmt(c.ExcessLiquidity)}</div>
+      <div class="kpi-delta">Colchón hasta margin call</div>
+      <div class="kpi-bar-wrap"><div class="kpi-bar" style="width:${(c.ExcessLiquidity/c.NetLiquidation*100)}%;background:var(--ok)"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Buying Power</div>
+      <div class="kpi-val" style="color:var(--purple)">€${fmt(c.BuyingPower)}</div>
+      <div class="kpi-delta">Apalancamiento ×${(c.BuyingPower/c.NetLiquidation).toFixed(2)}</div>
+      <div class="kpi-bar-wrap"><div class="kpi-bar" style="width:100%;background:var(--purple)"></div></div>
+    </div>
+  </div>`;
+}
+
+function renderGaugeRow(data) {
+  const c = data.cuenta;
+  const ratio = c.ratio_uso_margen * 100;
+  const status = ratio < 35 ? 'Conservador'
+              : ratio < 50 ? 'Moderado'
+              : ratio < 65 ? 'Zona de atención'
+              : 'Zona de peligro';
+
+  return `
+  <div class="gauge-row">
+    <div class="gauge-card">
+      <div class="gauge-label">Uso de margen</div>
+      <div class="gauge-wrap">
+        <canvas id="gaugeChart" width="200" height="110"></canvas>
+        <div class="gauge-value" id="gaugeVal">${ratio.toFixed(1)}%</div>
+      </div>
+      <div class="gauge-sub" id="gaugeSub">${status}</div>
+      <div class="gauge-zones">
+        <div class="zone safe ${ratio<35?'active':''}">&lt;35%<br>Seguro</div>
+        <div class="zone mod ${ratio>=35&&ratio<65?'active':''}">35–65%<br>Atención</div>
+        <div class="zone alert ${ratio>=65?'active':''}">&gt;65%<br>Peligro</div>
+      </div>
+    </div>
+
+    <div class="summary-card">
+      <div class="summary-title">Resumen de la cartera</div>
+      <div class="summary-grid">
+        <div class="summary-item">
+          <div class="lbl">Posiciones totales</div>
+          <div class="val">${data.totales.n_posiciones}</div>
+        </div>
+        <div class="summary-item">
+          <div class="lbl">Subyacentes únicos</div>
+          <div class="val">${data.totales.n_subyacentes}</div>
+        </div>
+        <div class="summary-item">
+          <div class="lbl">P&L no realizado</div>
+          <div class="val ${data.totales.pnl_total >= 0 ? 'pos' : 'neg'}">
+            ${data.totales.pnl_total >= 0 ? '+' : ''}€${fmt(data.totales.pnl_total)}
+          </div>
+        </div>
+        <div class="summary-item">
+          <div class="lbl">Cash en cuenta</div>
+          <div class="val ${c.TotalCashValue >= 0 ? '' : 'neg'}">€${fmt(c.TotalCashValue)}</div>
+        </div>
+        <div class="summary-item">
+          <div class="lbl">Gross Position Value</div>
+          <div class="val">€${fmt(c.GrossPositionValue)}</div>
+        </div>
+        <div class="summary-item">
+          <div class="lbl">Available Funds</div>
+          <div class="val">€${fmt(c.AvailableFunds)}</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function dibujarGauge(data) {
+  const ratio = data.cuenta.ratio_uso_margen * 100;
+  const color = ratio < 35 ? '#22c55e' : ratio < 65 ? '#f59e0b' : '#ef4444';
+
+  document.getElementById('gaugeVal').style.color = color;
+
+  new Chart(document.getElementById('gaugeChart').getContext('2d'), {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [ratio, 100 - ratio],
+        backgroundColor: [color, '#1a1e28'],
+        borderWidth: 0,
+        circumference: 180,
+        rotation: -90
+      }]
+    },
+    options: {
+      responsive: false,
+      cutout: '72%',
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      animation: { duration: 1000, easing: 'easeOutQuart' }
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PESTAÑA 1: POR ESTRUCTURA
+// ════════════════════════════════════════════════════════════════════
+function renderTabEstructura(data) {
+  const sorted = [...data.estructuras].sort((a,b) => {
+    if (a.n_patas !== b.n_patas) return b.n_patas - a.n_patas;
+    return a.symbol.localeCompare(b.symbol);
+  });
+
+  const cards = sorted.map(e => {
+    const pnlCls = e.unrealized_pnl >= 0 ? 'pos' : 'neg';
+    const pnlSign = e.unrealized_pnl >= 0 ? '+' : '';
+    const tagCls = tagEstructura(e.tipo);
+
+    const patasHTML = e.patas.map(p => {
+      let desc;
+      if (p.sectype === 'STK') {
+        desc = `<span class="tag tag-stk">STK</span> ${p.symbol}`;
+      } else {
+        const rightCls = p.right === 'C' ? 'tag-opt-c' : 'tag-opt-p';
+        desc = `<span class="tag ${rightCls}">${p.right}</span> ${fmt(p.strike,0)} · ${fmtExpiry(p.expiry).slice(2)}`;
+      }
+      const pnlPCls = p.unrealized_pnl >= 0 ? 'pos' : 'neg';
+      const pnlPSign = p.unrealized_pnl >= 0 ? '+' : '';
+      return `
+        <div class="pata-row">
+          <span class="pos-qty">${p.position > 0 ? '+' : ''}${p.position.toFixed(0)}</span>
+          <span>${desc}</span>
+          <span style="text-align:right">€${fmt(p.market_value)}</span>
+          <span class="${pnlPCls}" style="text-align:right">${pnlPSign}€${fmt(p.unrealized_pnl)}</span>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="struct-card">
+        <div class="struct-head">
+          <span class="struct-ticker">${e.symbol}</span>
+          <span class="tag ${tagCls}">${e.tipo}</span>
+        </div>
+        <div>${patasHTML}</div>
+        <div class="struct-stats">
+          <div class="struct-stat">
+            <div class="lbl">Mkt Value</div>
+            <div class="val">€${fmt(e.market_value)}</div>
+          </div>
+          <div class="struct-stat">
+            <div class="lbl">P&L</div>
+            <div class="val ${pnlCls}">${pnlSign}€${fmt(e.unrealized_pnl)}</div>
+          </div>
+          <div class="struct-stat">
+            <div class="lbl">Margen est.</div>
+            <div class="val">€${fmt(e.margen_estimado, 0)}</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  return `<div class="struct-grid">${cards}</div>`;
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PESTAÑA 2: POR SUBYACENTE
+// ════════════════════════════════════════════════════════════════════
+function renderTabSubyacente(data) {
+  const sorted = [...data.estructuras].sort((a,b) => a.symbol.localeCompare(b.symbol));
+
+  const cards = sorted.map(e => {
+    const pnlCls = e.unrealized_pnl >= 0 ? 'pos' : 'neg';
+    const pnlSign = e.unrealized_pnl >= 0 ? '+' : '';
+
+    const patasHTML = e.patas.map(p => {
+      let desc;
+      if (p.sectype === 'STK') {
+        desc = `<span class="tag tag-stk">STK</span> ${p.position > 0 ? 'Long' : 'Short'}`;
+      } else {
+        const rightCls = p.right === 'C' ? 'tag-opt-c' : 'tag-opt-p';
+        desc = `<span class="tag ${rightCls}">${p.right}</span> ${fmt(p.strike,0)} · ${fmtExpiry(p.expiry).slice(2)}`;
+      }
+      const pnlPCls = p.unrealized_pnl >= 0 ? 'pos' : 'neg';
+      const pnlPSign = p.unrealized_pnl >= 0 ? '+' : '';
+      return `
+        <div class="pata-row">
+          <span class="pos-qty">${p.position > 0 ? '+' : ''}${p.position.toFixed(0)}</span>
+          <span>${desc}</span>
+          <span style="text-align:right">€${fmt(p.market_value)}</span>
+          <span class="${pnlPCls}" style="text-align:right">${pnlPSign}€${fmt(p.unrealized_pnl)}</span>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="struct-card">
+        <div class="struct-head">
+          <span class="struct-ticker">${e.symbol}</span>
+          <span style="font-size:11px;color:var(--muted)">${e.n_patas} ${e.n_patas===1?'pata':'patas'}</span>
+        </div>
+        <div>${patasHTML}</div>
+        <div class="struct-stats">
+          <div class="struct-stat">
+            <div class="lbl">Mkt Value</div>
+            <div class="val">€${fmt(e.market_value)}</div>
+          </div>
+          <div class="struct-stat">
+            <div class="lbl">P&L</div>
+            <div class="val ${pnlCls}">${pnlSign}€${fmt(e.unrealized_pnl)}</div>
+          </div>
+          <div class="struct-stat">
+            <div class="lbl">Margen est.</div>
+            <div class="val">€${fmt(e.margen_estimado, 0)}</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  return `<div class="struct-grid">${cards}</div>`;
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PESTAÑA 3: VISTA PLANA (ordenable, default por subyacente A→Z)
+// ════════════════════════════════════════════════════════════════════
+let _vistaPlanaState = { col: 'symbol', dir: 'asc' };
+
+function renderTabPlana(data) {
+  return `
+    <table id="tabla-plana">
+      <thead>
+        <tr>
+          <th class="sortable" data-col="symbol">Subyacente</th>
+          <th class="sortable" data-col="sectype">Tipo</th>
+          <th class="sortable" data-col="strike">Strike</th>
+          <th class="sortable" data-col="expiry">Venc.</th>
+          <th class="sortable" data-col="position">Cant.</th>
+          <th class="sortable" data-col="market_value" style="text-align:right">Mkt Value</th>
+          <th class="sortable" data-col="unrealized_pnl" style="text-align:right">P&L</th>
+          <th class="sortable" data-col="margin_estimated" style="text-align:right">Margen est.</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-plana-body"></tbody>
+    </table>`;
+}
+
+function renderTablaPlanaBody(data) {
+  const sorted = [...data.posiciones].sort((a, b) => {
+    const col = _vistaPlanaState.col;
+    const dir = _vistaPlanaState.dir === 'asc' ? 1 : -1;
+    let va = a[col], vb = b[col];
+
+    if (va === null || va === undefined) va = '';
+    if (vb === null || vb === undefined) vb = '';
+
+    if (typeof va === 'number' && typeof vb === 'number') {
+      return (va - vb) * dir;
+    }
+    return String(va).localeCompare(String(vb)) * dir;
+  });
+
+  document.getElementById('tabla-plana-body').innerHTML = sorted.map(p => {
+    let tipoTag, strike, venc;
+    if (p.sectype === 'STK') {
+      tipoTag = `<span class="tag tag-stk">STK</span>`;
+      strike = '—'; venc = '—';
+    } else {
+      const cls = p.right === 'C' ? 'tag-opt-c' : 'tag-opt-p';
+      tipoTag = `<span class="tag ${cls}">OPT ${p.right}</span>`;
+      strike = fmt(p.strike, 2);
+      venc = fmtExpiry(p.expiry);
+    }
+    const pnlCls = p.unrealized_pnl >= 0 ? 'pos' : 'neg';
+    const pnlSign = p.unrealized_pnl >= 0 ? '+' : '';
+    const posSign = p.position > 0 ? '+' : '';
+
+    return `
+      <tr>
+        <td class="ticker">${p.symbol}</td>
+        <td>${tipoTag}</td>
+        <td class="num">${strike}</td>
+        <td class="num">${venc}</td>
+        <td class="num">${posSign}${p.position.toFixed(0)}</td>
+        <td class="num" style="text-align:right">€${fmt(p.market_value)}</td>
+        <td class="num ${pnlCls}" style="text-align:right">${pnlSign}€${fmt(p.unrealized_pnl)}</td>
+        <td class="num" style="text-align:right">€${fmt(p.margin_estimated, 0)}</td>
+      </tr>`;
+  }).join('');
+
+  document.querySelectorAll('#tabla-plana th').forEach(th => {
+    th.classList.remove('sorted-asc', 'sorted-desc');
+    if (th.dataset.col === _vistaPlanaState.col) {
+      th.classList.add(_vistaPlanaState.dir === 'asc' ? 'sorted-asc' : 'sorted-desc');
+    }
+  });
+}
+
+function bindTablaPlanaSort(data) {
+  document.querySelectorAll('#tabla-plana th.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (_vistaPlanaState.col === col) {
+        _vistaPlanaState.dir = _vistaPlanaState.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        _vistaPlanaState.col = col;
+        _vistaPlanaState.dir = 'asc';
+      }
+      renderTablaPlanaBody(data);
+    });
+  });
+}
+
+// ════════════════════════════════════════════════════════════════════
+// COMPOSICIÓN DE LAS PESTAÑAS
+// ════════════════════════════════════════════════════════════════════
+function renderTabs(data) {
+  return `
+  <div class="tabs-wrap">
+    <div class="tabs-nav">
+      <button class="tab-btn active" data-tab="estructura">Por estructura</button>
+      <button class="tab-btn" data-tab="subyacente">Por subyacente</button>
+      <button class="tab-btn" data-tab="plana">Vista plana</button>
+    </div>
+    <div class="tab-content active" id="tab-estructura">${renderTabEstructura(data)}</div>
+    <div class="tab-content" id="tab-subyacente">${renderTabSubyacente(data)}</div>
+    <div class="tab-content" id="tab-plana">${renderTabPlana(data)}</div>
+  </div>`;
+}
+
+function bindTabs(data) {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + tab).classList.add('active');
+    });
+  });
+}
+
+// ════════════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════════════
+async function init() {
+  const data = await cargarDatos();
+  if (!data) return;
+
+  document.getElementById('acct-id').textContent = data.account_id;
+  const ts = new Date(data.timestamp);
+  document.getElementById('ts').textContent =
+    ts.toLocaleString('es-ES', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+
+  document.getElementById('main-content').innerHTML =
+    renderKPIs(data) +
+    renderGaugeRow(data) +
+    renderTabs(data);
+
+  dibujarGauge(data);
+  bindTabs(data);
+  renderTablaPlanaBody(data);
+  bindTablaPlanaSort(data);
+}
+
+init();
+</script>
+
+</body>
+</html>

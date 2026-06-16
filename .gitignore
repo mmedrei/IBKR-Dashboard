@@ -1,0 +1,5 @@
+datos_cartera.json
+.venv/
+__pycache__/
+*.pyc
+.idea/
